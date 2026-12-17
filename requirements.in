@@ -1,0 +1,56 @@
+# Environment for post-training Qwen3.5-9B as a parish-register reader on a rented CUDA box.
+# Derived from glm-ocr-hu-env (same trainer/server window, same base); the differences are
+# flash-linear-attention, the project's own deps, and no baked weights.
+# Unpinned intent; `requirements.txt` next to this file is the compiled lock.
+# Recompile with:  make lock
+#
+# One environment holds BOTH the trainer and the inference server. That is only
+# possible inside a narrow window, so the three pins below are load-bearing:
+#
+#   LLaMA-Factory 100e9a4 requires  transformers >=4.55.0,<=5.8.0,!=5.6.0
+#   vllm 0.28.0           requires  transformers >=5.5.3        + torch ==2.13.0
+#   vllm 0.29.0           requires  transformers >=5.10.4       <- NO OVERLAP
+#
+# So 0.28.0 is the newest vllm that can share a venv with this trainer.
+# Bumping vllm past it forces a second venv and a second ~3 GB torch stack.
+# transformers 5.8.0 carries `qwen3_5` (Qwen3_5ForConditionalGeneration), LLaMA-Factory 100e9a4
+# registers Qwen3.5-{0.8,2,4,9}B with the `qwen3_5_nothink` template, and vllm 0.28.0's registry
+# serves Qwen3_5ForConditionalGeneration (checked in its v0.28.0 source, 2026-12-17). The build
+# asserts all three rather than trusting this comment.
+
+torch==2.13.0
+vllm==0.28.0
+transformers<=5.8.0
+
+# The trainer, pinned by commit -- the revision verified end to end on macOS
+# 2026-09-13 (LLaMA-Factory 0.9.6.dev0). A moving `main` here would mean the
+# image that produced a checkpoint is unreproducible.
+llamafactory @ git+https://github.com/hiyouga/LLaMA-Factory.git@100e9a4
+
+# LLaMA-Factory's requirements/metrics.txt -- it computes BLEU/ROUGE during eval
+# and dies at eval time, not import time, without these.
+nltk
+jieba
+rouge-chinese
+
+# Qwen3.5 is a hybrid: 3 of every 4 decoder layers are Gated DeltaNet (linear attention).
+# transformers runs them through fla's Triton kernels when `fla` is importable and falls back,
+# with only a warning, to a pure-torch chunked loop that is far slower and far hungrier for
+# activation memory -- the difference between a training run and a crawl. fla-core is a
+# py3-none-any wheel (Triton, no compile); its deps (triton, einops) are already in the stack.
+#
+# causal-conv1d (the other half of transformers' "fast path") is deliberately absent: it is a
+# CUDA source build with no wheel for torch 2.13 / CUDA 13, and its fallback is a plain
+# depthwise Conv1d with kernel size 4 -- cheap. transformers will still log "The fast path is
+# not available"; that line refers to the pair, and only the fla half matters.
+flash-linear-attention==0.6.1
+fla-core==0.6.1
+
+# register_reader's own runtime deps, so the private project installs on the box with
+# `pip install -e . --no-deps` -- zero resolution against the clock.
+pillow
+numpy
+
+# No [cli] extra: hub 1.x ships the `hf` command in the base package, and asking
+# for the extra is only a warning, not an error -- easy to leave in and believe.
+huggingface-hub
