@@ -85,8 +85,10 @@ host. Pinned by digest because tags are mutable.
 ### No baked weights
 
 Qwen3.5-9B in bf16 is ~19 GB. A layer that size overruns the hosted runner's disk, and pulling
-a 25 GB image is slower than fetching the checkpoint from the Hub on a datacenter link. On the
-pod:
+a 25 GB image is slower than fetching the checkpoint from the Hub on a datacenter link. The pod's
+start script begins the download at boot, in the background (`RR_MODEL`, default
+`Qwen/Qwen3.5-9B`; `RR_MODEL=none` skips it): progress in `/root/fetch_model.log`, outcome in
+`/root/model.ready` or `/root/model.failed`. By hand:
 
 ```bash
 bash /opt/app/fetch_model.sh                    # Qwen/Qwen3.5-9B into $HF_HOME (/opt/hf)

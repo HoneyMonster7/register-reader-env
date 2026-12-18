@@ -61,9 +61,29 @@ grep -qF 'register-reader-env.sh' /root/.bashrc 2>/dev/null \
 ssh-keygen -A
 mkdir -p /run/sshd
 /usr/sbin/sshd -D -e &
+sshd_pid=$!
+
+# Start the base checkpoint download at boot, in the background, so it overlaps with connecting
+# and copying the bundle (~19 GB, 1-3 min on a datacenter link). RR_MODEL picks the repo
+# (RunPod: set it in the pod's environment variables); RR_MODEL=none skips it.
+# Progress: /root/fetch_model.log. Outcome: /root/model.ready (holds the repo) or /root/model.failed.
+# Not baked into the image: a 19 GB layer overruns the hosted runner's disk, and pulling it from
+# GHCR is slower than the Hub (README, "No baked weights").
+RR_MODEL="${RR_MODEL:-Qwen/Qwen3.5-9B}"
+if [ "$RR_MODEL" != "none" ]; then
+    rm -f /root/model.ready /root/model.failed
+    ( if bash /opt/app/fetch_model.sh "$RR_MODEL" > /root/fetch_model.log 2>&1; then
+          echo "$RR_MODEL" > /root/model.ready
+      else
+          echo "$RR_MODEL" > /root/model.failed
+      fi ) &
+    echo "fetching $RR_MODEL in the background: tail -f /root/fetch_model.log"
+fi
 
 echo "register-reader-env ready. Next: bash /opt/app/preflight.sh"
 
-# Keep the container alive. `wait` rather than `sleep infinity` so a dying sshd surfaces
-# instead of leaving a pod that looks healthy and refuses every connection.
-wait -n
+# Keep the container alive on sshd alone. Not `wait -n`: that returns when *any* child exits,
+# and the background model download finishing would then stop the pod. Waiting on sshd's pid
+# still surfaces a dying sshd instead of leaving a pod that looks healthy and refuses every
+# connection.
+wait "$sshd_pid"
