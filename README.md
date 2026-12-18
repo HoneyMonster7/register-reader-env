@@ -158,3 +158,11 @@ scripts/start.sh        container entrypoint: sshd, environment for ssh sessions
 Makefile                make lock / build-local / check
 .github/workflows/      the build
 ```
+
+## Known issues (to fix)
+
+- **2026-12-18: the boot-time model fetch fails on a fresh pod.** `fetch_model.sh` starts with
+  `df -h "$HF_HOME"`, and `/opt/hf` does not exist yet (no baked weights), so under `pipefail` the
+  script exits before downloading and `start.sh` writes `/root/model.failed`. Fix: `mkdir -p
+  "$HF_HOME"` at the top of `fetch_model.sh`. Workaround on the pod: `mkdir -p /opt/hf && bash
+  /opt/app/fetch_model.sh` (27 s for Qwen3.5-9B on the first A100 pod).
