@@ -154,15 +154,21 @@ requirements.txt        compiled lock, committed
 scripts/verify_env.py   build-time assertions (also run by preflight.sh on the pod)
 scripts/preflight.sh    pod-side checks CI cannot do (driver, real import, fla kernel)
 scripts/fetch_model.sh  base checkpoint into HF_HOME on the pod
-scripts/start.sh        container entrypoint: sshd, environment for ssh sessions
+scripts/start.sh        container entrypoint: sshd, environment for ssh sessions, CPU quota
+scripts/install_ssh_keys.sh  RunPod-injected keys + the baked project key -> authorized_keys
+scripts/authorized_keys the project ssh public key
 Makefile                make lock / build-local / check
 .github/workflows/      the build
 ```
 
-## Known issues (to fix)
+## Pod lessons built in (2026-12-18, first A100 pod)
 
-- **2026-12-18: the boot-time model fetch fails on a fresh pod.** `fetch_model.sh` starts with
-  `df -h "$HF_HOME"`, and `/opt/hf` does not exist yet (no baked weights), so under `pipefail` the
-  script exits before downloading and `start.sh` writes `/root/model.failed`. Fix: `mkdir -p
-  "$HF_HOME"` at the top of `fetch_model.sh`. Workaround on the pod: `mkdir -p /opt/hf && bash
-  /opt/app/fetch_model.sh` (27 s for Qwen3.5-9B on the first A100 pod).
+- **Boot-time model fetch.** `fetch_model.sh` now creates `$HF_HOME` first. Before, `df -h /opt/hf` failed under
+  `pipefail` on a fresh pod (no baked weights, so no `/opt/hf`) and `start.sh` wrote `/root/model.failed` without
+  downloading; it was fetched by hand in 27 s.
+- **ssh key baked in.** `scripts/authorized_keys` holds the project's public key (the `.pub` half of `~/.ssh/runpod`);
+  `install_ssh_keys.sh` installs it alongside whatever RunPod injects, so no key has to be pasted into the web
+  terminal. A public key only; `RR_NO_BAKED_KEY=1` in the pod's environment leaves it out.
+- **Threads sized to the CPU quota.** The container sees all of the host's cores (255) but its cgroup allows ~27;
+  thread pools sized for 255 made the CPU-bound steps crawl. `start.sh` reads `/sys/fs/cgroup/cpu.max` and exports
+  `RR_CPUS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` (also into ssh sessions). Use `$RR_CPUS` for worker counts.

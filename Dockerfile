@@ -97,7 +97,10 @@ ENV VLLM_USE_FLASHINFER_SAMPLER=0
 # Fail the build, not the rental. Each of these has a known way of going wrong
 # silently, so they are assertions rather than prints.
 COPY scripts/ /opt/app/
-RUN chmod +x /opt/app/preflight.sh /opt/app/start.sh /opt/app/fetch_model.sh && python /opt/app/verify_env.py
+# authorized_keys: the project's ssh public key (public half only), installed at boot by install_ssh_keys.sh so a pod
+# accepts it even when RunPod injects no PUBLIC_KEY. Its absence would only show as a refused ssh on a rented pod.
+RUN chmod +x /opt/app/preflight.sh /opt/app/start.sh /opt/app/fetch_model.sh \
+ && grep -qE '^ssh-' /opt/app/authorized_keys && python /opt/app/verify_env.py
 
 # Sanity: the trainer's entrypoint must exist on PATH; training shells out to it by name and
 # would otherwise fail after dataset preprocessing.

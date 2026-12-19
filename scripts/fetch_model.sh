@@ -10,6 +10,9 @@
 set -euo pipefail
 repo="${1:-Qwen/Qwen3.5-9B}"
 : "${HF_HOME:?HF_HOME is unset -- run from an ssh session after start.sh, or export it}"
+# /opt/hf is not in the image (no baked weights): without this, `df` fails under pipefail and the boot-time fetch
+# writes /root/model.failed before downloading anything (first A100 pod, 2026-12-18).
+mkdir -p "$HF_HOME"
 df -h "$HF_HOME" | tail -1
 time hf download "$repo"
 snap=$(ls -d "$HF_HOME"/hub/models--${repo//\//--}/snapshots/* | tail -1)

@@ -20,7 +20,13 @@
 set -euo pipefail
 
 AUTH_KEYS="${AUTH_KEYS:-/root/.ssh/authorized_keys}"
-RAW="$(printf '%s\n%s\n' "${PUBLIC_KEY:-}" "${SSH_PUBLIC_KEY:-}")"
+# The project's own key (the public half of ~/.ssh/runpod), baked in so a pod accepts it whether or not RunPod injects
+# anything: on the 2026-12-18 pod it injected nothing and the key had to be pasted into the web terminal by hand.
+# A public key only; RR_NO_BAKED_KEY=1 leaves it out.
+BAKED="${BAKED_KEYS:-/opt/app/authorized_keys}"
+baked=""
+[ -z "${RR_NO_BAKED_KEY:-}" ] && [ -f "$BAKED" ] && baked="$(cat "$BAKED")"
+RAW="$(printf '%s\n%s\n%s\n' "${PUBLIC_KEY:-}" "${SSH_PUBLIC_KEY:-}" "$baked")"
 
 # Literal "\n" (two characters) as a separator, then key types run together on one line.
 KEYS="$(printf '%s\n' "$RAW" \
@@ -30,7 +36,7 @@ KEYS="$(printf '%s\n' "$RAW" \
     | grep -E '^(ssh-|ecdsa-|sk-)' || true)"
 
 if [ -z "$KEYS" ]; then
-    echo "install_ssh_keys: WARNING no PUBLIC_KEY or SSH_PUBLIC_KEY -- ssh will refuse every key." \
+    echo "install_ssh_keys: WARNING no PUBLIC_KEY, SSH_PUBLIC_KEY or baked key -- ssh will refuse every key." \
          "Add one under RunPod Settings -> SSH Public Keys, or paste it via the web terminal." >&2
     exit 0
 fi
