@@ -8,7 +8,11 @@
 set -euo pipefail
 
 echo "=== host ==="
-nproc
+echo "CPUs usable: $(bash /opt/app/cpu_quota.sh)   (host shows $(nproc --all))"
+echo "RR_CPUS=${RR_CPUS:-unset} OMP_NUM_THREADS=${OMP_NUM_THREADS:-unset}"
+if [ "${OMP_NUM_THREADS:-unset}" != 1 ]; then
+    echo "WARNING: OMP_NUM_THREADS is not 1; dataset workers will oversubscribe the CPU quota" >&2
+fi
 free -g | head -2
 df -h / /opt | tail -3
 

@@ -1,4 +1,8 @@
-.PHONY: lock build-local shell check
+.PHONY: lock build-local shell check test
+
+# CPU-quota detection against fake cgroup trees; no Docker needed.
+test:
+	bash tests/test_cpu_quota.sh
 
 # Recompile the lock. Targets linux/amd64 + py3.12 explicitly, because this is
 # normally run on an arm64 Mac and the resolver would otherwise pick macOS

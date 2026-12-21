@@ -154,6 +154,7 @@ requirements.txt        compiled lock, committed
 scripts/verify_env.py   build-time assertions (also run by preflight.sh on the pod)
 scripts/preflight.sh    pod-side checks CI cannot do (driver, real import, fla kernel)
 scripts/fetch_model.sh  base checkpoint into HF_HOME on the pod
+scripts/cpu_quota.sh    CPUs the cgroup allows (v1 and v2); tested by tests/test_cpu_quota.sh
 scripts/start.sh        container entrypoint: sshd, environment for ssh sessions, CPU quota
 scripts/install_ssh_keys.sh  RunPod-injected keys + the baked project key -> authorized_keys
 scripts/authorized_keys the project ssh public key
@@ -169,6 +170,9 @@ Makefile                make lock / build-local / check
 - **ssh key baked in.** `scripts/authorized_keys` holds the project's public key (the `.pub` half of `~/.ssh/runpod`);
   `install_ssh_keys.sh` installs it alongside whatever RunPod injects, so no key has to be pasted into the web
   terminal. A public key only; `RR_NO_BAKED_KEY=1` in the pod's environment leaves it out.
-- **Threads sized to the CPU quota.** The container sees all of the host's cores (255) but its cgroup allows ~27;
-  thread pools sized for 255 made the CPU-bound steps crawl. `start.sh` reads `/sys/fs/cgroup/cpu.max` and exports
-  `RR_CPUS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` (also into ssh sessions). Use `$RR_CPUS` for worker counts.
+- **CPU quota and threads (corrected 2026-12-21).** The container sees all of the host's cores (255) but its cgroup
+  allows ~27. `cpu_quota.sh` reads the quota from cgroup v2 (`cpu.max`) or v1 (`cpu.cfs_quota_us`); the first version
+  read only v2, and a v1 pod fell back to 255 threads per worker (35 minutes with the GPU idle). `start.sh` exports
+  `RR_CPUS` = the quota, for the number of worker *processes*, and `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+  `OPENBLAS_NUM_THREADS` = 1, threads *per process* (also into ssh sessions; set them in the pod's environment to
+  override). `make test` checks the detection; `preflight.sh` prints the values.
